@@ -158,24 +158,25 @@ class TestReceiveStatusKeys:
 
 
 class TestReductionReturnCode:
-    """A non-zero returnCode means the reduction failed; QA has nothing to chew on.
+    """A non-zero returnCode means the reduction failed: the visit is queued to be marked, then processed.
 
-    drpActor only ever sends 0 today (`drpActor.utils.engine` line ~443 emits a
-    literal `0`), which is exactly why this is worth pinning — the day it learns
-    to report a failure, the default must not be to run QA over it anyway.
+    drpActor sends the code of the whole reduction for every visit of its group, so a failed visit can
+    still hold products worth judging. It must reach the queue as a `MarkFailed`, never as a bare visit
+    id (no marker) and never dropped (no QA).
     """
 
     def test_a_successful_reduction_is_enqueued(self, drp, processingQueue):
         drp.check_reduced_exposure_status(reduceExposureStatus(12345, returnCode=0))
         assert processingQueue.get_nowait() == 12345
 
-    def test_a_failed_reduction_skips_qa_but_is_marked(self, drp, processingQueue):
+    def test_a_failed_reduction_is_queued_as_a_mark_failed(self, drp, processingQueue):
         drp.check_reduced_exposure_status(reduceExposureStatus(12345, returnCode=1, statusStr="FAILED"))
         item = processingQueue.get_nowait()
-        # QA is skipped: the item is a REDUCE FAILED marker, not a bare visit id to run QA over.
+        # One item carries both steps: the controller marks the visit REDUCE FAILED, then runs its QA.
         assert isinstance(item, MarkFailed)
         assert item.visit == 12345 and item.return_code == 1 and item.status == "FAILED"
-        # Negative control: not a bare visit id (which would run QA), and nothing else is queued.
+        # Negative control: not a bare visit id (which would run QA without the marker), and the visit
+        # is not queued a second time.
         assert item != 12345 and processingQueue.empty()
 
     def test_a_failed_reduction_is_reported_with_its_status(self, drp, caplog):
@@ -184,11 +185,12 @@ class TestReductionReturnCode:
                 reduceExposureStatus(12345, returnCode=2, statusStr="butler exploded")
             )
 
-        assert "reduceExposure failed for 12345 (returnCode 2: butler exploded), skipping QA" in caplog.text
+        assert "reduceExposure failed for 12345 (returnCode 2: butler exploded)" in caplog.text
+        assert "skipping QA" not in caplog.text
         assert [r for r in caplog.records if r.levelno == logging.WARNING]
 
     @pytest.mark.parametrize("returnCode", [1, 2, -1, 255])
-    def test_every_non_zero_code_is_marked_not_run(self, drp, processingQueue, returnCode):
+    def test_every_non_zero_code_is_queued_as_a_mark_failed(self, drp, processingQueue, returnCode):
         drp.check_reduced_exposure_status(reduceExposureStatus(1, returnCode=returnCode))
         item = processingQueue.get_nowait()
         assert isinstance(item, MarkFailed) and item.return_code == returnCode
@@ -206,14 +208,14 @@ class TestReductionReturnCode:
 
     def test_a_failed_reduction_with_no_controller_reports_and_does_not_raise(self, actor, logger, caplog):
         # No controller attached at all: the reduction failure is still reported, and the attempt to
-        # record it as REDUCE FAILED warns about the missing controller rather than raising.
+        # queue it warns about the missing controller rather than raising.
         model = Drp(actor=actor, logger=logger)
 
         with caplog.at_level(logging.INFO):
             model.check_reduced_exposure_status(reduceExposureStatus(12345, returnCode=1))
 
-        assert "skipping QA" in caplog.text
-        assert "not marking 12345 REDUCE FAILED" in caplog.text
+        assert "reduceExposure failed for 12345" in caplog.text
+        assert "dropping 12345 (not marked REDUCE FAILED)" in caplog.text
 
 
 class TestPayloadFragility:

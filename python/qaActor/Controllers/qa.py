@@ -41,7 +41,7 @@ DEFAULT_LOADER = "$DRP_QA_DIR/bin.src/drpQa.py"
 LOAD_SUBCOMMAND = "load"
 
 #: The loader subcommand that records a visit's reduceExposure failure in qadb (REDUCE FAILED), so the
-#: dashboard shows the failure instead of leaving the visit awaiting QA (PIPE2D-2036).
+#: dashboard shows the failure for each detector the visit's QA does not judge.
 MARK_FAILED_SUBCOMMAND = "markReduceFailed"
 
 
@@ -249,17 +249,7 @@ class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC
                     self.logger.warning(f"Error defining the output chain: {e}")
                 continue
 
-            if isinstance(item, MarkFailed):
-                try:
-                    self._current_visit = item.visit
-                    self.mark_reduce_failed(item.visit, item.return_code, item.status)
-                except Exception as e:
-                    self.logger.warning(f"Error marking {item.visit} REDUCE FAILED: {e}")
-                finally:
-                    self._current_visit = None
-                continue
-
-            visit_id = item.visit if isinstance(item, LoadVisit) else item
+            visit_id = item.visit if isinstance(item, (LoadVisit, MarkFailed)) else item
             try:
                 self._current_visit = visit_id
                 if isinstance(item, LoadVisit):
@@ -270,6 +260,15 @@ class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC
                     else:
                         self.load_qadb(visit_id)
                     continue
+                if isinstance(item, MarkFailed):
+                    # Before the QA, so the marker's processing is the older one: the load below then
+                    # replaces it for each detector it judges, and the detectors the reduction left
+                    # nothing to judge keep REDUCE FAILED. A marker that cannot be written must not
+                    # cost the visit its QA.
+                    try:
+                        self.mark_reduce_failed(item.visit, item.return_code, item.status)
+                    except Exception as e:
+                        self.logger.warning(f"Error marking {visit_id} REDUCE FAILED: {e}")
                 self.logger.info(f"Processing visit: {visit_id}")
                 self.run_pipetask(visit_id)
                 # Even after a failed or killed pipetask: the images it did judge are in the
@@ -475,9 +474,10 @@ class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC
     def mark_reduce_failed(self, visit_id, return_code=None, status=""):
         """Record a visit's reduceExposure failure in qadb (REDUCE FAILED), and log the outcome.
 
-        Skipped, with a log line, when qadb loading is off or there is no opdb. Re-running writes a fresh
-        marker RUN (the latest wins in the dashboard, as for a re-reduced visit), and a failure is only
-        logged, like `load_qadb`: it must not stop the loop.
+        Run ahead of the visit's QA (see `run`): the latest processing wins in the dashboard, so the
+        verdicts the load writes afterwards replace the marker on the detectors it judges. Skipped, with
+        a log line, when qadb loading is off or there is no opdb. Re-running writes a fresh marker RUN,
+        and a failure is only logged, like `load_qadb`: it must not stop the loop.
         """
         cmd = self.mark_failed_cmd(visit_id, return_code, status)
         if cmd is None:

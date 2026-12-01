@@ -163,8 +163,13 @@ complete.
 |--------|------------------------|-------------------------------------------------------------|
 | `drp2` | `reduceExposureStatus` | Signals that a visit has been reduced; carries the visit ID |
 
-Visits whose `reduceExposureStatus` reports a non-zero `returnCode` are logged and skipped — a failed
-reduction has nothing worth running QA over.
+A visit whose `reduceExposureStatus` reports a non-zero `returnCode` is processed too. The code is the
+outcome of the whole reduction, sent for every visit of its group, and a failed reduction often leaves
+products behind. The actor first runs `drpQa.py markReduceFailed`, which writes a `REDUCE FAILED` verdict
+to qadb for each detector the visit exposed, then runs the visit's `pipetask` and load as usual. The
+latest processing wins in qadb, so each detector the load judges gets its verdict and the rest keep
+`REDUCE FAILED`. The marker needs qadb loading on and a `db.opdb`; without them it is skipped with a
+warning and the QA still runs.
 
 `drp2` is a numbered `drpActor` instance. `opscore` strips the trailing digits when resolving the keys dictionary, so
 the key definitions come from `actorkeys/drp.py` even though the model is registered as `drp2`.

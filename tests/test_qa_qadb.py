@@ -342,14 +342,74 @@ class TestMarkReduceFailed:
             loading.mark_reduce_failed(42, 1, "FAILED")
         assert "Marking 42 REDUCE FAILED failed (returncode 2)" in caplog.text
 
-    def test_a_queued_mark_failed_item_runs_the_marker(self, loading, popens, caplog):
-        calls = popens(0)
+    def test_a_queued_mark_failed_item_is_marked_then_processed(self, loading, popens, caplog):
+        calls = popens(0, 0, 0, 0)
         loading.processing_queue.put(MarkFailed(42, 1, "FAILED"))
         loading.stop()
         with caplog.at_level(logging.INFO):
             loading.run()
-        assert len(calls) == 1 and calls[0][2] == "markReduceFailed"
-        assert cmd_has(calls[0], "--visit", "42")
+        # The marker, then the visit's QA as for a good reduction: pipetask, the chain, the load.
+        assert [cmd[0] for cmd in calls] == ["python", "pipetask", "python", "python"]
+        assert calls[0][2] == "markReduceFailed" and cmd_has(calls[0], "--visit", "42")
+        assert cmd_has(calls[1], "-d", "visit = 42")
+        assert calls[3][2] == "load" and cmd_has(calls[3], "--visits", "42")
+        # The order is the point: the latest processing wins in qadb, so the load has to come after the
+        # marker for its verdicts to replace REDUCE FAILED on the detectors it judges.
+        marker = next(i for i, cmd in enumerate(calls) if "markReduceFailed" in cmd)
+        load = next(i for i, cmd in enumerate(calls) if "load" in cmd[:3])
+        assert marker < load
+        # Negative control: an ordinary visit is processed without a marker.
+        loading.enqueue_visit(43)
+        loading.stop()
+        loading.run()
+        plain = calls[4:]
+        assert [cmd[0] for cmd in plain] == ["pipetask", "python", "python"]
+        assert not any("markReduceFailed" in cmd for cmd in plain)
+
+    def test_a_marker_that_fails_does_not_cost_the_visit_its_qa(self, loading, popens, caplog):
+        calls = popens(2, 0, 0, 0)
+        loading.processing_queue.put(MarkFailed(42, 1, "FAILED"))
+        loading.stop()
+        with caplog.at_level(logging.INFO):
+            loading.run()
+        assert "Marking 42 REDUCE FAILED failed (returncode 2)" in caplog.text
+        assert [cmd[0] for cmd in calls] == ["python", "pipetask", "python", "python"]
+        assert "qadb loaded for visit_id=42" in caplog.text
+
+    def test_a_marker_that_raises_does_not_cost_the_visit_its_qa(self, loading, popens, caplog, monkeypatch):
+        calls = popens(0, 0, 0)
+
+        def explode(*args):
+            raise OSError("no such loader")
+
+        monkeypatch.setattr(loading, "mark_reduce_failed", explode)
+        loading.processing_queue.put(MarkFailed(42, 1, "FAILED"))
+        loading.stop()
+        with caplog.at_level(logging.INFO):
+            loading.run()
+        assert "Error marking 42 REDUCE FAILED: no such loader" in caplog.text
+        assert [cmd[0] for cmd in calls] == ["pipetask", "python", "python"]
+
+    def test_without_qadb_loading_a_failed_visit_still_gets_its_pipetask(self, controller, popens, caplog):
+        # The `controller` fixture has no db.qadb: no marker and no load, but the QA runs into the Butler.
+        calls = popens(0, 0)
+        controller.processing_queue.put(MarkFailed(42, 1, "FAILED"))
+        controller.stop()
+        with caplog.at_level(logging.INFO):
+            controller.run()
+        assert "Not marking 42 REDUCE FAILED" in caplog.text
+        assert [cmd[0] for cmd in calls] == ["pipetask", "python"]
+        assert cmd_has(calls[0], "-d", "visit = 42")
+
+    def test_the_failed_visit_is_the_current_visit_while_it_runs(self, loading, popens):
+        popens(0, 0, 0, 0)
+        seen = []
+        marker = loading.mark_reduce_failed
+        loading.mark_reduce_failed = lambda *args: (seen.append(loading.current_visit), marker(*args))
+        loading.processing_queue.put(MarkFailed(42, 1, "FAILED"))
+        loading.stop()
+        loading.run()
+        assert seen == [42] and loading.current_visit is None
 
 
 def cmd_has(cmd, flag, value):

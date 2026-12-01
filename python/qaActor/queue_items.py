@@ -28,10 +28,11 @@ class DefineChain:
 
 @dataclass(frozen=True)
 class MarkFailed:
-    """A queue item asking that a visit's reduceExposure failure be recorded in qadb (REDUCE FAILED).
+    """A queue item for a visit whose reduceExposure failed: record the failure in qadb, then run its QA.
 
-    The `Drp` model enqueues it when ``reduceExposureStatus`` reports a non-zero returnCode, so QA is
-    skipped but the dashboard still shows the failure rather than leaving the visit awaiting QA.
+    The `Drp` model enqueues it when ``reduceExposureStatus`` reports a non-zero returnCode. The
+    controller marks every exposed detector REDUCE FAILED, then processes the visit like any other:
+    the detectors the reduction did finish get their verdicts, and the rest keep the marker.
     """
 
     visit: int
