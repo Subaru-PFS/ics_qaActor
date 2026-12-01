@@ -55,16 +55,17 @@ class Drp:
         status = value_list[2] if len(value_list) > 2 and value_list[2] is not None else ""
         self.logger.warning(
             f"reduceExposure failed for {visit_id} "
-            f"(returnCode {return_code}{f': {status}' if status else ''}), skipping QA"
+            f"(returnCode {return_code}{f': {status}' if status else ''})"
         )
         return False
 
     def _enqueue_mark_failed(self, visit_id, value_list):
-        """Enqueue a request to record the visit's reduceExposure failure in qadb (REDUCE FAILED).
+        """Enqueue a visit whose reduceExposure failed, to be marked REDUCE FAILED and then processed.
 
-        QA is skipped on a failed reduction, but the failure is still put on the processing queue so the
-        controller records it — the dashboard then shows REDUCE FAILED instead of leaving the visit awaiting
-        QA forever. ``value_list`` is the key's ``(visit, returnCode, statusStr, timing)``.
+        A failed reduction often leaves products behind (a group fails as one, and a visit can fail
+        after its spectra were written), so the visit still goes through QA: the detectors with
+        something to judge get their verdicts and the rest keep the marker, instead of the visit
+        awaiting QA forever. ``value_list`` is the key's ``(visit, returnCode, statusStr, timing)``.
         """
         return_code = int(value_list[1]) if len(value_list) > 1 and value_list[1] is not None else None
         status = str(value_list[2]) if len(value_list) > 2 and value_list[2] is not None else ""
@@ -73,11 +74,11 @@ class Drp:
         except KeyError:
             self.logger.warning(
                 f"check_reduced_exposure_status: QA controller is not attached, "
-                f"not marking {visit_id} REDUCE FAILED"
+                f"dropping {visit_id} (not marked REDUCE FAILED)"
             )
             return
         processing_queue.put(MarkFailed(visit_id, return_code, status))
-        self.logger.info(f"Enqueued {visit_id} to be marked REDUCE FAILED")
+        self.logger.info(f"Adding {visit_id} to QA processing queue, to be marked REDUCE FAILED first")
 
     def check_reduced_exposure_status(self, key):
         """Check the reduced exposure status key and add visit_ids to the processing queue.
@@ -98,7 +99,8 @@ class Drp:
         -----
         - Only processes keys that are both current and genuine
         - Logs a warning if the valueList is empty
-        - Skips visits whose reduction reported a non-zero returnCode
+        - A visit whose reduction reported a non-zero returnCode is enqueued as a `MarkFailed`:
+          marked REDUCE FAILED, then processed
         - The visit_id is cast to int before being added to the queue
         - Logs a warning, rather than raising, if the QA controller is not attached;
           opscore swallows exceptions raised out of keyvar callbacks
@@ -121,13 +123,11 @@ class Drp:
 
             visit_id = int(key.valueList[0])
 
-            # valueList is (visit, returnCode, statusStr, timing). A non-zero
-            # returnCode means the reduction itself failed, so there is nothing
-            # worth running QA over. drpActor only ever sends 0 today, which is
-            # exactly why this is worth pinning: the day it reports a failure,
-            # the default must not be to reduce-then-QA regardless.
+            # valueList is (visit, returnCode, statusStr, timing). A non-zero returnCode is the
+            # outcome of the whole reduction, sent for every visit of its group, and says nothing
+            # of which detectors were reduced: the visit is marked REDUCE FAILED and still
+            # processed, so the detectors with products are judged.
             if not self._reduction_succeeded(visit_id, key.valueList):
-                # Record the failure in qadb so the dashboard shows REDUCE FAILED, not awaiting QA.
                 self._enqueue_mark_failed(visit_id, key.valueList)
                 return
 

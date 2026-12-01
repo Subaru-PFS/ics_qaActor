@@ -6,6 +6,19 @@ the notes of those before 0.5.0 are in the tags' messages (`git tag -n1`).
 
 ## [Unreleased]
 
+## [0.7.0]
+
+### Changed
+
+- **A visit whose reduction failed still gets its QA** (INSTRM-3124) — on a non-zero
+  `reduceExposureStatus` returnCode the actor used to mark every exposed detector `REDUCE FAILED` and run
+  nothing else. It now writes the marker first and then runs the visit's `pipetask` and load as for a good
+  reduction. The load's verdicts are the later processing, so each detector with something to judge gets
+  its verdict and the detectors the reduction left nothing for keep `REDUCE FAILED`; every exposed
+  detector also gets its reduction-coverage rows. The returnCode is the outcome of the whole reduction
+  group, so it does not say which detectors were reduced. A marker that cannot be written (qadb loading
+  off, no opdb, a failed command) does not cost the visit its QA.
+
 ## [0.6.1]
 
 ### Fixed
