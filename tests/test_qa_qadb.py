@@ -296,8 +296,7 @@ class TestMarkReduceFailed:
         assert cmd[cmd.index("--visit") + 1] == "42"
         assert cmd[cmd.index("--return-code") + 1] == "1"
         assert cmd[cmd.index("--status") + 1] == "FAILED"
-        # The RUN is one of this actor's own (new_run prefixes the output collection), kept apart from a
-        # real reduction's.
+        # The RUN is named like one of this actor's own (new_run prefixes the output collection).
         assert cmd[cmd.index("--run") + 1].startswith(loading.output_collection + "/")
         # The opdb options follow the config: the visit's exposed cameras are read from it.
         assert cmd[cmd.index("--opdb-host") :] == [
@@ -351,6 +350,8 @@ class TestMarkReduceFailed:
         # The marker, then the visit's QA as for a good reduction: pipetask, the chain, the load.
         assert [cmd[0] for cmd in calls] == ["python", "pipetask", "python", "python"]
         assert calls[0][2] == "markReduceFailed" and cmd_has(calls[0], "--visit", "42")
+        # The reduction's returnCode and status reach the marker: they are its reason text.
+        assert cmd_has(calls[0], "--return-code", "1") and cmd_has(calls[0], "--status", "FAILED")
         assert cmd_has(calls[1], "-d", "visit = 42")
         assert calls[3][2] == "load" and cmd_has(calls[3], "--visits", "42")
         # The order is the point: the latest processing wins in qadb, so the load has to come after the
@@ -402,14 +403,21 @@ class TestMarkReduceFailed:
         assert cmd_has(calls[0], "-d", "visit = 42")
 
     def test_the_failed_visit_is_the_current_visit_while_it_runs(self, loading, popens):
+        # Through the marker, the pipetask and the load: `qa status` must not read idle part-way.
         popens(0, 0, 0, 0)
         seen = []
-        marker = loading.mark_reduce_failed
-        loading.mark_reduce_failed = lambda *args: (seen.append(loading.current_visit), marker(*args))
+        for step in ("mark_reduce_failed", "run_pipetask", "load_qadb"):
+            original = getattr(loading, step)
+
+            def recording(*args, original=original):
+                seen.append(loading.current_visit)
+                return original(*args)
+
+            setattr(loading, step, recording)
         loading.processing_queue.put(MarkFailed(42, 1, "FAILED"))
         loading.stop()
         loading.run()
-        assert seen == [42] and loading.current_visit is None
+        assert seen == [42, 42, 42] and loading.current_visit is None
 
 
 def cmd_has(cmd, flag, value):

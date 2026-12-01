@@ -447,8 +447,10 @@ class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC
         """Build the command recording a visit's reduceExposure failure in qadb; None when it cannot run.
 
         Needs qadb loading on and an opdb (the visit's exposed cameras are read from it, one verdict row
-        per detector). The RUN is one of this actor's own (`new_run`), so the marker's processing is kept
-        apart from a real reduction's. The loader subcommand is `markReduceFailed` (`MARK_FAILED_SUBCOMMAND`).
+        per detector). The RUN is named like one of this actor's own (`new_run`) and is never written to
+        the Butler: it only keys the marker's processing in qadb. Within the same second it is the name
+        of the visit's QA RUN too, which is harmless: the two then share a processing, and the load
+        replaces the marker's rows. The loader subcommand is `markReduceFailed` (`MARK_FAILED_SUBCOMMAND`).
         """
         if not self.qadb_load or not self.opdb_host:
             return None
