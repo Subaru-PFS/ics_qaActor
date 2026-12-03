@@ -42,7 +42,7 @@ LOAD_SUBCOMMAND = "load"
 
 #: The loader subcommand that records a visit's reduceExposure failure in qadb (REDUCE FAILED), so the
 #: dashboard shows the failure for each detector the visit's QA does not judge.
-MARK_FAILED_SUBCOMMAND = "markReduceFailed"
+MARK_FAILED_SUBCOMMAND = "markFailed"
 
 
 class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC.attachController
@@ -450,7 +450,7 @@ class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC
         per detector). The RUN is named like one of this actor's own (`new_run`) and is never written to
         the Butler: it only keys the marker's processing in qadb. Within the same second it is the name
         of the visit's QA RUN too, which is harmless: the two then share a processing, and the load
-        replaces the marker's rows. The loader subcommand is `markReduceFailed` (`MARK_FAILED_SUBCOMMAND`).
+        replaces the marker's rows. The loader subcommand is `markFailed` (`MARK_FAILED_SUBCOMMAND`).
         """
         if not self.qadb_load or not self.opdb_host:
             return None

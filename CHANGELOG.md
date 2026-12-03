@@ -10,11 +10,11 @@ the notes of those before 0.5.0 are in the tags' messages (`git tag -n1`).
 
 ### Changed
 
-- **The qadb options of the loader's command lines name the database** (PIPE2D-2052) — `drpQa.py load` and
-  `drpQa.py markReduceFailed` are run with `--qadb-host`, `--qadb-port`, `--qadb-user` and `--qadb-dbname`,
-  as drp_qa 0.26.0 spells them; it removed the bare `--host`, `--port`, `--user` and `--dbname`. **Needs
-  drp_qa 0.26.0 or later, and drp_qa 0.26.0 needs this**: deploy the two together. No change of
-  configuration.
+- **The loader's command lines follow drp_qa 0.26.0** (PIPE2D-2052) — the failure marker is run as
+  `drpQa.py markFailed` (it was `markReduceFailed`), and it and `drpQa.py load` are run with `--qadb-host`,
+  `--qadb-port`, `--qadb-user` and `--qadb-dbname`; drp_qa removed the former name and the bare `--host`,
+  `--port`, `--user` and `--dbname`. **Needs drp_qa 0.26.0 or later, and drp_qa 0.26.0 needs this**: deploy
+  the two together. No change of configuration.
 
 ## [0.7.0]
 
