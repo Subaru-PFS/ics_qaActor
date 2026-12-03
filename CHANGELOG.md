@@ -6,6 +6,8 @@ the notes of those before 0.5.0 are in the tags' messages (`git tag -n1`).
 
 ## [Unreleased]
 
+## [0.7.1]
+
 ### Changed
 
 - **The qadb options of the loader's command lines name the database** (PIPE2D-2052) — `drpQa.py load` and
