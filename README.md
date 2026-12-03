@@ -41,7 +41,7 @@ drp2      --[reduceExposureStatus]--> qaActor (Drp model callback)
 | `tron_actorcore`| EUPS package — `actorcore`/`opscore`; set up transitively by `ics_actorkeys` |
 | `pfs_instdata`  | EUPS package — instrument data                               |
 | `pfs_utils`     | EUPS package — PFS utilities                                 |
-| `drp_qa`        | EUPS package, 0.5.0 or later (`bin.src/drpQa.py`); sets `DRP_QA_DIR`, which the pipeline and loader paths use |
+| `drp_qa`        | EUPS package, 0.26.0 or later (`bin.src/drpQa.py`, with `--qadb-host` and its fellows); sets `DRP_QA_DIR`, which the pipeline and loader paths use |
 
 ## Configuration
 
@@ -165,7 +165,7 @@ complete.
 
 A visit whose `reduceExposureStatus` reports a non-zero `returnCode` is processed too. The code is the
 outcome of the whole reduction, sent for every visit of its group, and a failed reduction often leaves
-products behind. The actor first runs `drpQa.py markReduceFailed`, which writes a `REDUCE FAILED` verdict
+products behind. The actor first runs `drpQa.py markFailed`, which writes a `REDUCE FAILED` verdict
 to qadb for each detector the visit exposed, then runs the visit's `pipetask` and load as usual. The
 latest processing wins in qadb, so each detector this QA run judges gets its verdict and the rest keep
 `REDUCE FAILED`. The marker needs qadb loading on and a `db.opdb`; without them it is skipped with a

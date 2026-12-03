@@ -167,10 +167,10 @@ EXPECTED_LOAD = [
     "-c", "qaActor/reductions",
     "--visits", "42",
     "--mode", "realtime",
-    "--host", "qadb-host",
-    "--port", "5436",
-    "--user", "pfs",
-    "--dbname", "qadb",
+    "--qadb-host", "qadb-host",
+    "--qadb-port", "5436",
+    "--qadb-user", "pfs",
+    "--qadb-dbname", "qadb",
     "--opdb-host", "db-ics",
     "--opdb-port", "5432",
     "--opdb-user", "pfs",
@@ -190,6 +190,16 @@ class TestLoadCmd:
         sharedConfig["engine"]["qadb"]["loader"] = "$DRP_QA_DIR/bin.src/loadQadb.py"
         stale = qa(FakeActor(sharedConfig, logger), "qa").load_cmd(42)
         assert stale[1] == "/opt/drp_qa/bin.src/loadQadb.py" and stale != EXPECTED_LOAD
+
+    def test_the_qadb_options_name_the_database(self, loading):
+        # drp_qa's subcommands take no bare --host/--port/--user/--dbname: each option says which database.
+        for cmd in (loading.load_cmd(42), loading.mark_failed_cmd(42, 1, "FAILED")):
+            assert cmd[cmd.index("--qadb-host") :][:8] == [
+                "--qadb-host", "qadb-host", "--qadb-port", "5436",
+                "--qadb-user", "pfs", "--qadb-dbname", "qadb",
+            ]  # fmt: skip
+            # Negative control: the spellings drp_qa removed are not built.
+            assert not {"--host", "--port", "--user", "--dbname"} & set(cmd)
 
     def test_the_opdb_account_follows_the_config(self, sharedConfig, logger, drpQaDir):
         sharedConfig["db"]["opdb"] = {
@@ -219,7 +229,7 @@ class TestLoadCmd:
         cmd = qa(FakeActor(sharedConfig, logger), "qa").load_cmd(42)
         assert "--opdb-host" not in cmd
         # The loader's own defaults, spelled out.
-        assert cmd[cmd.index("--port") + 1] == "5436" and cmd[cmd.index("--user") + 1] == "pfs"
+        assert cmd[cmd.index("--qadb-port") + 1] == "5436" and cmd[cmd.index("--qadb-user") + 1] == "pfs"
 
     def test_every_argument_is_a_string(self, loading):
         assert all(isinstance(arg, str) for arg in loading.load_cmd(42))
@@ -289,9 +299,9 @@ class TestRunLoop:
 class TestMarkReduceFailed:
     """Recording a visit's reduceExposure failure in qadb (REDUCE FAILED), so the dashboard shows it."""
 
-    def test_builds_the_markReduceFailed_command(self, loading):
+    def test_builds_the_markFailed_command(self, loading):
         cmd = loading.mark_failed_cmd(42, 1, "FAILED")
-        assert cmd[:3] == ["python", "/opt/drp_qa/bin.src/drpQa.py", "markReduceFailed"]
+        assert cmd[:3] == ["python", "/opt/drp_qa/bin.src/drpQa.py", "markFailed"]
         assert cmd[cmd.index("-c") + 1] == loading.output_collection
         assert cmd[cmd.index("--visit") + 1] == "42"
         assert cmd[cmd.index("--return-code") + 1] == "1"
@@ -325,7 +335,7 @@ class TestMarkReduceFailed:
         calls = popens(0)
         with caplog.at_level(logging.INFO):
             loading.mark_reduce_failed(42, 1, "FAILED")
-        assert len(calls) == 1 and calls[0][2] == "markReduceFailed"
+        assert len(calls) == 1 and calls[0][2] == "markFailed"
         assert "Marked 42 REDUCE FAILED in qadb" in caplog.text
 
     def test_warns_when_it_cannot_run(self, controller, popens, caplog):
@@ -349,14 +359,14 @@ class TestMarkReduceFailed:
             loading.run()
         # The marker, then the visit's QA as for a good reduction: pipetask, the chain, the load.
         assert [cmd[0] for cmd in calls] == ["python", "pipetask", "python", "python"]
-        assert calls[0][2] == "markReduceFailed" and cmd_has(calls[0], "--visit", "42")
+        assert calls[0][2] == "markFailed" and cmd_has(calls[0], "--visit", "42")
         # The reduction's returnCode and status reach the marker: they are its reason text.
         assert cmd_has(calls[0], "--return-code", "1") and cmd_has(calls[0], "--status", "FAILED")
         assert cmd_has(calls[1], "-d", "visit = 42")
         assert calls[3][2] == "load" and cmd_has(calls[3], "--visits", "42")
         # The order is the point: the latest processing wins in qadb, so the load has to come after the
         # marker for its verdicts to replace REDUCE FAILED on the detectors it judges.
-        marker = next(i for i, cmd in enumerate(calls) if "markReduceFailed" in cmd)
+        marker = next(i for i, cmd in enumerate(calls) if "markFailed" in cmd)
         load = next(i for i, cmd in enumerate(calls) if "load" in cmd[:3])
         assert marker < load
         # Negative control: an ordinary visit is processed without a marker.
@@ -365,7 +375,7 @@ class TestMarkReduceFailed:
         loading.run()
         plain = calls[4:]
         assert [cmd[0] for cmd in plain] == ["pipetask", "python", "python"]
-        assert not any("markReduceFailed" in cmd for cmd in plain)
+        assert not any("markFailed" in cmd for cmd in plain)
 
     def test_a_marker_that_fails_does_not_cost_the_visit_its_qa(self, loading, popens, caplog):
         calls = popens(2, 0, 0, 0)

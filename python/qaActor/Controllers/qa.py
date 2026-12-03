@@ -42,7 +42,7 @@ LOAD_SUBCOMMAND = "load"
 
 #: The loader subcommand that records a visit's reduceExposure failure in qadb (REDUCE FAILED), so the
 #: dashboard shows the failure for each detector the visit's QA does not judge.
-MARK_FAILED_SUBCOMMAND = "markReduceFailed"
+MARK_FAILED_SUBCOMMAND = "markFailed"
 
 
 class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC.attachController
@@ -407,10 +407,10 @@ class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC
             "-c", self.output_collection,
             "--visits", f"{visit_id}",
             "--mode", "realtime",
-            "--host", f"{self.qadb['host']}",
-            "--port", f"{self.qadb.get('port', 5436)}",
-            "--user", f"{self.qadb.get('user', 'pfs')}",
-            "--dbname", f"{self.qadb.get('dbname', 'qadb')}",
+            "--qadb-host", f"{self.qadb['host']}",
+            "--qadb-port", f"{self.qadb.get('port', 5436)}",
+            "--qadb-user", f"{self.qadb.get('user', 'pfs')}",
+            "--qadb-dbname", f"{self.qadb.get('dbname', 'qadb')}",
         ]
         # fmt: on
         # The opdb fills qadb's pfs_visit (description, design, issued_at: the dashboard's visit times),
@@ -450,7 +450,7 @@ class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC
         per detector). The RUN is named like one of this actor's own (`new_run`) and is never written to
         the Butler: it only keys the marker's processing in qadb. Within the same second it is the name
         of the visit's QA RUN too, which is harmless: the two then share a processing, and the load
-        replaces the marker's rows. The loader subcommand is `markReduceFailed` (`MARK_FAILED_SUBCOMMAND`).
+        replaces the marker's rows. The loader subcommand is `markFailed` (`MARK_FAILED_SUBCOMMAND`).
         """
         if not self.qadb_load or not self.opdb_host:
             return None
@@ -460,10 +460,10 @@ class qa(threading.Thread):  # noqa: N801 — name must match the module for ICC
             "-c", self.output_collection,
             "--run", self.new_run(visit_id),
             "--visit", f"{visit_id}",
-            "--host", f"{self.qadb['host']}",
-            "--port", f"{self.qadb.get('port', 5436)}",
-            "--user", f"{self.qadb.get('user', 'pfs')}",
-            "--dbname", f"{self.qadb.get('dbname', 'qadb')}",
+            "--qadb-host", f"{self.qadb['host']}",
+            "--qadb-port", f"{self.qadb.get('port', 5436)}",
+            "--qadb-user", f"{self.qadb.get('user', 'pfs')}",
+            "--qadb-dbname", f"{self.qadb.get('dbname', 'qadb')}",
         ]
         # fmt: on
         if return_code is not None:
