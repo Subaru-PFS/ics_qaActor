@@ -167,10 +167,10 @@ EXPECTED_LOAD = [
     "-c", "qaActor/reductions",
     "--visits", "42",
     "--mode", "realtime",
-    "--host", "qadb-host",
-    "--port", "5436",
-    "--user", "pfs",
-    "--dbname", "qadb",
+    "--qadb-host", "qadb-host",
+    "--qadb-port", "5436",
+    "--qadb-user", "pfs",
+    "--qadb-dbname", "qadb",
     "--opdb-host", "db-ics",
     "--opdb-port", "5432",
     "--opdb-user", "pfs",
@@ -190,6 +190,16 @@ class TestLoadCmd:
         sharedConfig["engine"]["qadb"]["loader"] = "$DRP_QA_DIR/bin.src/loadQadb.py"
         stale = qa(FakeActor(sharedConfig, logger), "qa").load_cmd(42)
         assert stale[1] == "/opt/drp_qa/bin.src/loadQadb.py" and stale != EXPECTED_LOAD
+
+    def test_the_qadb_options_name_the_database(self, loading):
+        # drp_qa's subcommands take no bare --host/--port/--user/--dbname: each option says which database.
+        for cmd in (loading.load_cmd(42), loading.mark_failed_cmd(42, 1, "FAILED")):
+            assert cmd[cmd.index("--qadb-host") :][:8] == [
+                "--qadb-host", "qadb-host", "--qadb-port", "5436",
+                "--qadb-user", "pfs", "--qadb-dbname", "qadb",
+            ]  # fmt: skip
+            # Negative control: the spellings drp_qa removed are not built.
+            assert not {"--host", "--port", "--user", "--dbname"} & set(cmd)
 
     def test_the_opdb_account_follows_the_config(self, sharedConfig, logger, drpQaDir):
         sharedConfig["db"]["opdb"] = {
@@ -219,7 +229,7 @@ class TestLoadCmd:
         cmd = qa(FakeActor(sharedConfig, logger), "qa").load_cmd(42)
         assert "--opdb-host" not in cmd
         # The loader's own defaults, spelled out.
-        assert cmd[cmd.index("--port") + 1] == "5436" and cmd[cmd.index("--user") + 1] == "pfs"
+        assert cmd[cmd.index("--qadb-port") + 1] == "5436" and cmd[cmd.index("--qadb-user") + 1] == "pfs"
 
     def test_every_argument_is_a_string(self, loading):
         assert all(isinstance(arg, str) for arg in loading.load_cmd(42))

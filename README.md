@@ -41,7 +41,7 @@ drp2      --[reduceExposureStatus]--> qaActor (Drp model callback)
 | `tron_actorcore`| EUPS package — `actorcore`/`opscore`; set up transitively by `ics_actorkeys` |
 | `pfs_instdata`  | EUPS package — instrument data                               |
 | `pfs_utils`     | EUPS package — PFS utilities                                 |
-| `drp_qa`        | EUPS package, 0.5.0 or later (`bin.src/drpQa.py`); sets `DRP_QA_DIR`, which the pipeline and loader paths use |
+| `drp_qa`        | EUPS package, 0.26.0 or later (`bin.src/drpQa.py`, with `--qadb-host` and its fellows); sets `DRP_QA_DIR`, which the pipeline and loader paths use |
 
 ## Configuration
 
